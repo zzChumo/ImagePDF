@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec.bak
+
+# 运行产物与本地测试文件
+imageoutput/
+extraction_report.json
+report*.json
+*.log
+*.tmp
+pdf_extractor_error.log
+
+# 不要把私人 PDF 提交到公开仓库
+*.pdf
