@@ -6,11 +6,34 @@
 
 ## 下载
 
-- **成品程序（Windows 10/11 x64）**：[PDF图片提取器.exe](./PDF图片提取器.exe)
 - **源码仓库**：[gitee.com/shanghai-zero_0/pdf-image-extractor](https://gitee.com/shanghai-zero_0/pdf-image-extractor)
 - **开源许可**：[MIT License](./LICENSE)
+- **成品程序（Windows 10/11 x64）**：`PDF图片提取器.exe`，单文件程序，不需要安装 Python 或其他运行库。把 exe 和需要处理的 PDF 放在同一个文件夹，双击打开即可。
 
-`PDF图片提取器.exe` 是单文件程序，不需要安装 Python 或其他运行库。把 exe 和需要处理的 PDF 放在同一个文件夹，双击打开即可。
+获取成品程序有两种方式：
+
+**方式一：已登录 Gitee（或直接 `git clone`）**
+
+直接下载或使用仓库根目录的 [`PDF图片提取器.exe`](./PDF图片提取器.exe)。SHA-256：
+
+```text
+816D2EE8C69F2900DE5F6EB572B4643FC9AEE85980C242A70446A23C1263E6EE
+```
+
+**方式二：未登录 Gitee 的免登录分卷下载**
+
+Gitee 对超过 10 MB 的仓库原始文件要求登录后才能下载。为了让人在未登录时也能拿到程序，仓库把同一个 exe 切成了 5 个分卷（单个最大 8,000,000 字节）。把下面 6 个文件下载到同一个文件夹：
+
+1. [`PDF图片提取器.exe.part01`](./release/PDF图片提取器.exe.part01)
+2. [`PDF图片提取器.exe.part02`](./release/PDF图片提取器.exe.part02)
+3. [`PDF图片提取器.exe.part03`](./release/PDF图片提取器.exe.part03)
+4. [`PDF图片提取器.exe.part04`](./release/PDF图片提取器.exe.part04)
+5. [`PDF图片提取器.exe.part05`](./release/PDF图片提取器.exe.part05)
+6. [`merge-exe.bat`](./release/merge-exe.bat)
+
+双击 `merge-exe.bat`，脚本会合并 5 个分卷并自动校验 SHA-256（需 Windows 自带的 `certutil`），校验通过后生成 `PDF图片提取器.exe`。最后把生成的 exe 移到存放 PDF 的文件夹即可使用。
+
+源码也可以在不登录的情况下用 `git clone https://gitee.com/shanghai-zero_0/pdf-image-extractor.git` 获取，或直接在仓库页面下载 ZIP。
 
 ## 功能
 
@@ -119,6 +142,7 @@ pdf-image-extractor/
 ├─ make_icon.py             # 生成多尺寸应用图标
 ├─ assets/app.ico           # 应用图标
 ├─ docs/screenshot.png      # 界面截图
+├─ release/                 # 免登录分卷（5 个 .part 文件）与 merge-exe.bat
 ├─ tests/test_extractor.py  # 自动化测试
 ├─ requirements.txt         # 运行依赖
 ├─ requirements-build.txt   # 构建与测试依赖
