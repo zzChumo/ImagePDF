@@ -42,8 +42,8 @@ android {
         applicationId = "app.ImagePDF"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1-Release"
+        versionCode = 20
+        versionName = "0.2-Alpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
