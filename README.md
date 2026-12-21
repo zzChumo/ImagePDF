@@ -2,6 +2,8 @@
 
 一款简单、开源、完全在本地运行的 Android PDF 图片提取工具：通过系统文件管理器选择本地 `.pdf` 文件，将其中的图片批量导出到系统图片目录 `Pictures/ImagePDF`。
 
+本项目为Gitee [shanghai-zero_0/pdf-image-extractor](https://gitee.com/shanghai-zero_0/pdf-image-extractor)的下游分支，感谢原作者的分享与贡献。
+
 - **upstream**：[gitee.com/shanghai-zero_0/pdf-image-extractor](https://gitee.com/shanghai-zero_0/pdf-image-extractor)
 - **开源许可**：[MIT License](./LICENSE)
 
@@ -23,7 +25,6 @@
 
 - **应用名称**：`ImagePDF`（使用 Android 默认应用图标）
 - **包名 / Application ID**：`app.ImagePDF`
-- **版本**：`0.1-Alpha`（`versionCode = 10`）
 - **SDK**：`minSdk = 29`（Android 10）、`targetSdk = 36`（Android 16）、`compileSdk = 36`
 - **语言与界面**：Kotlin 2.0.21 + Jetpack Compose + Material Design 3
 - **PDF 解析与输出**：`com.tom-roush:pdfbox-android:2.0.27.0` + `io.github.michaldvorak-gemalto:jp2-android:1.0.5`（支持 JPEG 2000 / `JPXDecode`）+ `MediaStore`（写入 `Pictures/ImagePDF`，无需额外存储权限）
