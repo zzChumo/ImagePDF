@@ -1,22 +1,60 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-.venv/
-venv/
-
-# PyInstaller
+# Build directories & artifacts
 build/
-dist/
-*.spec.bak
+app/build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+out/
+bin/
+gen/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.hprof
 
-# 运行产物与本地测试文件
-imageoutput/
-extraction_report.json
-report*.json
+# Signing keys, certificates, credentials & sensitive files
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*.gpg
+*.asc
+*.sig
+keystore.properties
+signing.properties
+local.properties
+google-services.json
+.env
+.env.*
+.git-credentials
+.git_cred
+psw.txt
+
+# IDE, OS & editor files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Local test data, outputs & unrelated files
+*.pdf
 *.log
 *.tmp
-pdf_extractor_error.log
-
-# 不要把私人 PDF 提交到公开仓库
-*.pdf
+*.bak
+imageoutput/
+AGENTS.md
