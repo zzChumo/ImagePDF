@@ -36,6 +36,7 @@ data class MainUiState(
         LogEntry(0L, "请点击「选择文件」选取目标 .pdf 文档。", LogLevel.MUTED)
     ),
     val hasOutput: Boolean = false,
+    val isShizukuAuthorized: Boolean = false,
     val dialogReport: ExtractionReport? = null,
     val infoDialogMessage: String? = null
 )
@@ -219,6 +220,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissInfoDialog() = _uiState.update { it.copy(infoDialogMessage = null) }
 
     fun showInfoDialog(message: String) = _uiState.update { it.copy(infoDialogMessage = message) }
+
+    fun setShizukuAuthorized(authorized: Boolean) = _uiState.update { it.copy(isShizukuAuthorized = authorized) }
 
     private fun appendLog(message: String, level: LogLevel) {
         _uiState.update { it.copy(logs = it.logs + newLog(message, level)) }

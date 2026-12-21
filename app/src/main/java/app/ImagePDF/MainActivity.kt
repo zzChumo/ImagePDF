@@ -1,6 +1,7 @@
 package app.ImagePDF
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -16,13 +17,32 @@ import app.ImagePDF.extractor.PickPdfDocumentsContract
 import app.ImagePDF.ui.MainScreen
 import app.ImagePDF.ui.theme.ImagePdfTheme
 import app.ImagePDF.vm.MainViewModel
+import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        refreshShizukuStatus()
+    }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        viewModel.setShizukuAuthorized(false)
+    }
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == SHIZUKU_PERMISSION_REQUEST_CODE) {
+            val granted = grantResult == PackageManager.PERMISSION_GRANTED
+            viewModel.setShizukuAuthorized(granted)
+            if (!granted) viewModel.showInfoDialog("Shizuku 授权未通过。")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        refreshShizukuStatus()
 
         setContent {
             ImagePdfTheme {
@@ -41,6 +61,8 @@ class MainActivity : ComponentActivity() {
                     onStartExtraction = viewModel::startExtraction,
                     onCancelExtraction = viewModel::cancelExtraction,
                     onOpenOutputFolder = ::openOutputFolder,
+                    onRequestShizuku = ::requestShizukuAuthorization,
+                    onShowAbout = ::showAboutDialog,
                     onDismissReportDialog = viewModel::dismissReportDialog,
                     onDismissInfoDialog = viewModel::dismissInfoDialog
                 )
@@ -51,6 +73,52 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshOutputAvailability()
+        refreshShizukuStatus()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
+    }
+
+    private fun refreshShizukuStatus() {
+        val granted = runCatching {
+            Shizuku.pingBinder() &&
+                !Shizuku.isPreV11() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        viewModel.setShizukuAuthorized(granted)
+    }
+
+    private fun requestShizukuAuthorization() {
+        runCatching {
+            when {
+                !Shizuku.pingBinder() ->
+                    viewModel.showInfoDialog("未检测到运行中的 Shizuku 服务，请确认已安装并启动 Shizuku。")
+                Shizuku.isPreV11() ->
+                    viewModel.showInfoDialog("当前 Shizuku 版本过低（低于 v11），请更新后重试。")
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> {
+                    viewModel.setShizukuAuthorized(true)
+                    viewModel.showInfoDialog("Shizuku 已授权。")
+                }
+                Shizuku.shouldShowRequestPermissionRationale() ->
+                    viewModel.showInfoDialog("Shizuku 授权已被拒绝，请在 Shizuku 应用中手动授予本应用权限。")
+                else -> Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
+            }
+        }.onFailure { error ->
+            viewModel.showInfoDialog("Shizuku 授权请求失败：${error.message ?: error::class.java.simpleName}")
+        }
+    }
+
+    private fun showAboutDialog() {
+        viewModel.showInfoDialog(
+            "版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                "包名：${BuildConfig.APPLICATION_ID}\n" +
+                "上游仓库：gitee.com/shanghai-zero_0/pdf-image-extractor\n" +
+                "开源许可：MIT License"
+        )
     }
 
     private fun openOutputFolder() {
@@ -72,4 +140,8 @@ class MainActivity : ComponentActivity() {
 
     private fun tryStartActivity(intent: Intent): Boolean =
         runCatching { startActivity(intent); true }.getOrDefault(false)
+
+    companion object {
+        private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
+    }
 }
