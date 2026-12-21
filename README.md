@@ -1,6 +1,22 @@
-# ImagePDF
+<p align="center"><img width="40%" src="https://zzcm.fun/Image_1797870751224_759.png"></p>
 
-一款简单、开源、完全在本地运行的 Android PDF 图片提取工具：通过系统文件管理器选择本地 `.pdf` 文件，将其中的图片批量导出到系统图片目录 `Pictures/ImagePDF`。
+<h1 align="center">ImagePDF</h1>
+
+<p align="center">一款简单、开源、完全在本地运行的 Android PDF 图片提取工具：通过系统文件管理器选择本地 `.pdf` 文件，将其中的图片批量导出到系统图片目录 `Pictures/ImagePDF`。</p>
+  
+<p align="center">
+  <a href="https://kotlinlang.org/" target="_blank">
+    <img src="https://img.shields.io/badge/Kotlin-7f52ff.svg?logo=kotlin&logoColor=white&style=for-the-badge" alt="Kotlin"/>
+  </a>
+  <a href="https://developer.android.com/" target="_blank">
+    <img src="https://img.shields.io/badge/Android-34a853?logo=android&logoColor=white&style=for-the-badge" alt="Android"/>
+  </a>
+  <a href="https://opensource.org/licenses/MIT" target="_blank">
+    <img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="MIT License">
+  </a>
+</p>
+
+---
 
 本项目为Gitee [shanghai-zero_0/pdf-image-extractor](https://gitee.com/shanghai-zero_0/pdf-image-extractor)的下游分支，感谢原作者的分享与贡献。
 
