@@ -20,3 +20,6 @@ pdf_extractor_error.log
 
 # 不要把私人 PDF 提交到公开仓库
 *.pdf
+
+# Local agent instructions
+AGENTS.md
