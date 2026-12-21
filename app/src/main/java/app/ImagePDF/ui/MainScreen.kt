@@ -53,12 +53,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ImagePDF.extractor.ExtractionReport
@@ -128,7 +130,12 @@ fun MainScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 文档选择行
+                    // 文档选择行（文本与右侧按钮垂直居中、同一横轴对齐）
+                    val centeredLineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                    val centeredPlatformStyle = PlatformTextStyle(includeFontPadding = false)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -141,14 +148,19 @@ fun MainScreen(
                             } else {
                                 "未选择 PDF 文档"
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                platformStyle = centeredPlatformStyle,
+                                lineHeightStyle = centeredLineHeightStyle
+                            ),
                             color = if (hasSelection) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .align(Alignment.CenterVertically),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -158,6 +170,7 @@ fun MainScreen(
                         Button(
                             onClick = onPickFiles,
                             enabled = !uiState.isRunning,
+                            modifier = Modifier.align(Alignment.CenterVertically),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
                         ) {
                             Icon(
@@ -166,7 +179,14 @@ fun MainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("选择文件")
+                            Text(
+                                text = "选择文件",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    platformStyle = centeredPlatformStyle,
+                                    lineHeightStyle = centeredLineHeightStyle
+                                ),
+                                maxLines = 1
+                            )
                         }
                     }
 
