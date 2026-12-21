@@ -19,8 +19,8 @@ data class SelectedPdfFile(
  * additionally validated for `.pdf` extension or `application/pdf` MIME type.
  */
 class PickPdfDocumentsContract : ActivityResultContract<Unit, List<Uri>>() {
-    override fun createIntent(context: Context, input: Unit): Intent {
-        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+    override fun createIntent(context: Context, input: Unit): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = PDF_MIME_TYPE
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(PDF_MIME_TYPE))
@@ -28,20 +28,15 @@ class PickPdfDocumentsContract : ActivityResultContract<Unit, List<Uri>>() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-    }
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
-        if (resultCode != Activity.RESULT_OK || intent == null) {
-            return emptyList()
-        }
-        val uris = LinkedHashSet<Uri>()
-        intent.clipData?.let { clip ->
-            for (index in 0 until clip.itemCount) {
-                clip.getItemAt(index)?.uri?.let { uris.add(it) }
+        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+        return buildSet {
+            intent.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) clip.getItemAt(i)?.uri?.let(::add)
             }
-        }
-        intent.data?.let { uris.add(it) }
-        return uris.toList()
+            intent.data?.let(::add)
+        }.toList()
     }
 
     companion object {
@@ -61,14 +56,12 @@ class PickPdfDocumentsContract : ActivityResultContract<Unit, List<Uri>>() {
                     null
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
-                            displayName = cursor.getString(nameIdx)
-                        }
-                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-                            sizeBytes = cursor.getLong(sizeIdx)
-                        }
+                        displayName = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            .takeIf { it >= 0 && !cursor.isNull(it) }
+                            ?.let(cursor::getString)
+                        sizeBytes = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            .takeIf { it >= 0 && !cursor.isNull(it) }
+                            ?.let(cursor::getLong)
                     }
                 }
             }

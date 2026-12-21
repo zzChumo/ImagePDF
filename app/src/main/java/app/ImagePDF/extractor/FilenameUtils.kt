@@ -3,41 +3,23 @@ package app.ImagePDF.extractor
 object FilenameUtils {
     private val INVALID_FILENAME_REGEX = Regex("""[<>:"/\\|?*\u0000-\u001f]""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
-    private val RESERVED_NAMES = buildSet {
-        add("CON")
-        add("PRN")
-        add("AUX")
-        add("NUL")
-        for (i in 1..9) {
-            add("COM$i")
-            add("LPT$i")
-        }
-    }
+    private val RESERVED_NAMES = setOf("CON", "PRN", "AUX", "NUL") +
+        (1..9).flatMap { listOf("COM$it", "LPT$it") }
 
     fun isPdfFilename(name: String?): Boolean {
         val trimmed = name?.trim() ?: return false
         return trimmed.length > 4 && trimmed.endsWith(".pdf", ignoreCase = true)
     }
 
-    fun stripPdfExtension(name: String): String {
-        val trimmed = name.trim()
-        return if (trimmed.endsWith(".pdf", ignoreCase = true)) {
-            trimmed.dropLast(4)
-        } else {
-            trimmed
-        }
-    }
+    fun stripPdfExtension(name: String): String =
+        name.trim().let { if (it.endsWith(".pdf", ignoreCase = true)) it.dropLast(4) else it }
 
     fun safeStem(name: String, maxLen: Int = 72): String {
         var cleaned = INVALID_FILENAME_REGEX.replace(name, "_")
             .trim()
             .trimEnd { it == '.' || it == ' ' }
-        if (cleaned.isEmpty()) {
-            cleaned = "document"
-        }
-        if (cleaned.uppercase() in RESERVED_NAMES) {
-            cleaned += "_"
-        }
+            .ifEmpty { "document" }
+        if (cleaned.uppercase() in RESERVED_NAMES) cleaned += "_"
         if (cleaned.length > maxLen) {
             cleaned = cleaned.substring(0, maxLen).trimEnd { it == '.' || it == ' ' }
         }
@@ -53,11 +35,9 @@ object FilenameUtils {
         return if (raw.length <= limit) raw else raw.substring(0, limit - 1) + "…"
     }
 
-    fun formatPageImageBaseName(stem: String, pageNumber: Int, imageIndex: Int): String {
-        return "${stem}_p${pageNumber.toString().padStart(4, '0')}_${imageIndex.toString().padStart(2, '0')}"
-    }
+    fun formatPageImageBaseName(stem: String, pageNumber: Int, imageIndex: Int): String =
+        "${stem}_p${pageNumber.toString().padStart(4, '0')}_${imageIndex.toString().padStart(2, '0')}"
 
-    fun formatRenderedPageName(stem: String, pageNumber: Int): String {
-        return "${stem}_p${pageNumber.toString().padStart(4, '0')}_render.png"
-    }
+    fun formatRenderedPageName(stem: String, pageNumber: Int): String =
+        "${stem}_p${pageNumber.toString().padStart(4, '0')}_render.png"
 }

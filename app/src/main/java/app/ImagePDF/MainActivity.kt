@@ -57,28 +57,19 @@ class MainActivity : ComponentActivity() {
         val docUri = Uri.parse(
             "content://com.android.externalstorage.documents/document/primary%3APictures%2F${OutputStorage.OUTPUT_FOLDER_NAME}"
         )
-        val directoryIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(docUri, "vnd.android.document/directory")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-
-        if (tryStartActivity(directoryIntent)) return
-
-        val galleryIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (tryStartActivity(galleryIntent)) return
+        if (tryStartActivity(viewIntent(docUri, "vnd.android.document/directory"))) return
+        if (tryStartActivity(viewIntent(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*"))) return
 
         viewModel.showInfoDialog(
             "输出目录：${OutputStorage.RELATIVE_OUTPUT_PATH}\n\n请通过系统「文件」或「图库」应用查看导出结果。"
         )
     }
 
-    private fun tryStartActivity(intent: Intent): Boolean {
-        return runCatching {
-            startActivity(intent)
-            true
-        }.getOrDefault(false)
+    private fun viewIntent(uri: Uri, mimeType: String): Intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+
+    private fun tryStartActivity(intent: Intent): Boolean =
+        runCatching { startActivity(intent); true }.getOrDefault(false)
 }

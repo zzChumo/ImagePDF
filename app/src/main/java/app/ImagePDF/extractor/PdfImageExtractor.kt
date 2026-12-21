@@ -25,7 +25,6 @@ import com.tom_roush.pdfbox.rendering.ImageType
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -159,10 +158,7 @@ object PdfImageExtractor {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = when (e) {
-                    is PdfPasswordException -> e.message ?: "文档密码错误"
-                    else -> FilenameUtils.shortError(e)
-                }
+                val msg = if (e is PdfPasswordException) e.message ?: "文档密码错误" else FilenameUtils.shortError(e)
                 failedPdfs += FailedPdfInfo(pdf.displayName, msg)
                 onLog("✗ ${pdf.displayName}：$msg", LogLevel.ERROR)
             } finally {
@@ -213,31 +209,18 @@ object PdfImageExtractor {
 
             try {
                 doc = openPdf(context, pdf.uri, password, memSetting)
-                if (!doc.isEncrypted) {
-                    runCatching {
-                        val pfd = context.contentResolver.openFileDescriptor(pdf.uri, "r")
-                        if (pfd != null) {
-                            nativePfd = pfd
-                            nativeRenderer = PdfRenderer(pfd)
-                        }
-                    }
-                } else if (Build.VERSION.SDK_INT >= 35) {
-                    runCatching {
-                        val pfd = context.contentResolver.openFileDescriptor(pdf.uri, "r")
-                        if (pfd != null) {
-                            nativePfd = pfd
-                            val params = android.graphics.pdf.LoadParams.Builder()
-                                .setPassword(password)
-                                .build()
-                            nativeRenderer = PdfRenderer(pfd, params)
-                        }
-                    }
+                openNativePdfRenderer(context, pdf.uri, doc.isEncrypted, password)?.let { (pfd, renderer) ->
+                    nativePfd = pfd
+                    nativeRenderer = renderer
                 }
 
                 val prefix = FilenameUtils.safeStem(FilenameUtils.stripPdfExtension(pdf.displayName))
                 val seenKeys = HashSet<Any>()
                 var pdfCompleted = true
                 val fallbackRenderer by lazy { PDFRenderer(doc) }
+                fun emitProgress(pageNumber: Int) = onProgress(
+                    ExtractionProgress(donePages, totalPages, pdf.displayName, pageNumber, pageCount, jobIndex, jobTotal)
+                )
 
                 for (pageIndex in 0 until pageCount) {
                     coroutineContext.ensureActive()
@@ -262,17 +245,7 @@ object PdfImageExtractor {
                         pdfFailed++
                         onLog("    ⚠ $message", LogLevel.WARN)
                         donePages++
-                        onProgress(
-                            ExtractionProgress(
-                                donePages = donePages,
-                                totalPages = totalPages,
-                                currentFileName = pdf.displayName,
-                                pageNumber = pageNumber,
-                                pageCount = pageCount,
-                                jobIndex = jobIndex,
-                                jobTotal = jobTotal
-                            )
-                        )
+                        emitProgress(pageNumber)
                         continue
                     }
 
@@ -332,28 +305,13 @@ object PdfImageExtractor {
                     }
 
                     donePages++
-                    onProgress(
-                        ExtractionProgress(
-                            donePages = donePages,
-                            totalPages = totalPages,
-                            currentFileName = pdf.displayName,
-                            pageNumber = pageNumber,
-                            pageCount = pageCount,
-                            jobIndex = jobIndex,
-                            jobTotal = jobTotal
-                        )
-                    )
+                    emitProgress(pageNumber)
                 }
 
                 if (pdfCompleted) {
-                    if (pdfFailed > 0) {
-                        onLog("    已导出 $pdfImages 张图像，$pdfFailed 项失败。", LogLevel.WARN)
-                    } else {
-                        onLog("    已导出 $pdfImages 张图像。", LogLevel.OK)
-                    }
-                    if (failedPdfs.size == errorsBefore) {
-                        successfulPdfs++
-                    }
+                    val summary = if (pdfFailed > 0) "    已导出 $pdfImages 张图像，$pdfFailed 项失败。" else "    已导出 $pdfImages 张图像。"
+                    onLog(summary, if (pdfFailed > 0) LogLevel.WARN else LogLevel.OK)
+                    if (failedPdfs.size == errorsBefore) successfulPdfs++
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -370,24 +328,34 @@ object PdfImageExtractor {
 
         val report = finalizeReport()
         val elapsedStr = String.format(java.util.Locale.US, "%.1f", report.durationSeconds)
-        when {
-            report.cancelled -> {
-                onLog("任务已取消：已导出 ${report.exportedImages} 张图像，耗时 ${elapsedStr}s。", LogLevel.WARN)
-            }
-            report.failedPdfs.isNotEmpty() || report.failedImages > 0 -> {
-                onLog(
-                    "执行完成（含失败项）：成功 ${report.successfulPdfs}/${report.totalPdfs} 个文档，导出 ${report.exportedImages} 张图像，失败 ${report.failedImages} 项，耗时 ${elapsedStr}s。",
-                    LogLevel.WARN
-                )
-            }
-            else -> {
-                onLog(
-                    "✓ 执行完成：处理 ${report.successfulPdfs} 个文档，共导出 ${report.exportedImages} 张图像，耗时 ${elapsedStr}s。",
-                    LogLevel.OK
-                )
-            }
+        val (summaryMsg, summaryLevel) = when {
+            report.cancelled -> "任务已取消：已导出 ${report.exportedImages} 张图像，耗时 ${elapsedStr}s。" to LogLevel.WARN
+            report.failedPdfs.isNotEmpty() || report.failedImages > 0 ->
+                "执行完成（含失败项）：成功 ${report.successfulPdfs}/${report.totalPdfs} 个文档，导出 ${report.exportedImages} 张图像，失败 ${report.failedImages} 项，耗时 ${elapsedStr}s。" to LogLevel.WARN
+            else ->
+                "✓ 执行完成：处理 ${report.successfulPdfs} 个文档，共导出 ${report.exportedImages} 张图像，耗时 ${elapsedStr}s。" to LogLevel.OK
         }
+        onLog(summaryMsg, summaryLevel)
         return report
+    }
+
+    private fun openNativePdfRenderer(
+        context: Context,
+        uri: Uri,
+        isEncrypted: Boolean,
+        password: String
+    ): Pair<ParcelFileDescriptor, PdfRenderer>? {
+        if (isEncrypted && Build.VERSION.SDK_INT < 35) return null
+        return runCatching {
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+            val renderer = if (isEncrypted && Build.VERSION.SDK_INT >= 35) {
+                val params = android.graphics.pdf.LoadParams.Builder().setPassword(password).build()
+                PdfRenderer(pfd, params)
+            } else {
+                PdfRenderer(pfd)
+            }
+            pfd to renderer
+        }.getOrNull()
     }
 
     private fun openPdf(
@@ -403,8 +371,6 @@ object PdfImageExtractor {
                 PDDocument.load(input, password, memSetting)
             } catch (e: InvalidPasswordException) {
                 throw PdfPasswordException("文档密码错误", e)
-            } catch (e: IOException) {
-                throw PdfExtractorException("无法打开文档（${FilenameUtils.shortError(e)}）", e)
             } catch (e: Exception) {
                 throw PdfExtractorException("无法打开文档（${FilenameUtils.shortError(e)}）", e)
             }
@@ -424,11 +390,7 @@ object PdfImageExtractor {
             val xObject = runCatching { resources.getXObject(name) }.getOrNull() ?: continue
             when (xObject) {
                 is PDImageXObject -> {
-                    val key: Any = if (rawEntry is COSObject) {
-                        "${rawEntry.objectNumber}:${rawEntry.generationNumber}"
-                    } else {
-                        System.identityHashCode(xObject.cosObject)
-                    }
+                    val key: Any = if (rawEntry is COSObject) "${rawEntry.objectNumber}:${rawEntry.generationNumber}" else System.identityHashCode(xObject.cosObject)
                     result += ImageCandidate(dedupKey = key, image = xObject)
                 }
                 is PDFormXObject -> {
@@ -446,26 +408,10 @@ object PdfImageExtractor {
         image: PDImageXObject,
         targetBaseName: String
     ) {
-        if (image.isEmpty) {
-            throw PdfExtractorException("图像 XObject 数据为空")
-        }
+        if (image.isEmpty) throw PdfExtractorException("图像 XObject 数据为空")
 
-        val softMask = runCatching { image.softMask }.getOrNull()
-        val hasMask = runCatching { image.mask != null }.getOrDefault(false)
-        val hasNonOpaqueSoftMask = softMask != null && !isSoftMaskFullyOpaque(softMask)
-
-        if (!hasNonOpaqueSoftMask &&
-            !hasMask &&
-            !image.isStencil &&
-            image.decode == null &&
-            image.suffix.equals("jpg", ignoreCase = true) &&
-            isRgbOrGrayColorSpace(image)
-        ) {
-            OutputStorage.writeRawBytes(
-                context = context,
-                baseName = targetBaseName,
-                format = OutputStorage.ImageFormat.JPEG
-            ) { out ->
+        if (canExportRawJpeg(image)) {
+            OutputStorage.writeRawBytes(context, targetBaseName, OutputStorage.ImageFormat.JPEG) { out ->
                 image.createInputStream(listOf(COSName.DCT_DECODE.name)).use { input ->
                     input.copyTo(out)
                 }
@@ -474,50 +420,45 @@ object PdfImageExtractor {
         }
 
         val bitmap = image.image ?: throw PdfExtractorException("图像解码失败")
-        try {
-            OutputStorage.writePngBitmap(
-                context = context,
-                fileNameWithExtension = "$targetBaseName.png",
-                bitmap = bitmap
-            )
-        } finally {
-            if (!bitmap.isRecycled) {
-                bitmap.recycle()
-            }
+        bitmap.useAndRecycle {
+            OutputStorage.writePngBitmap(context, "$targetBaseName.png", it)
         }
+    }
+
+    private fun canExportRawJpeg(image: PDImageXObject): Boolean {
+        val softMask = runCatching { image.softMask }.getOrNull()
+        val hasMask = runCatching { image.mask != null }.getOrDefault(false)
+        val hasNonOpaqueSoftMask = softMask != null && !isSoftMaskFullyOpaque(softMask)
+        return !hasNonOpaqueSoftMask &&
+            !hasMask &&
+            !image.isStencil &&
+            image.decode == null &&
+            image.suffix.equals("jpg", ignoreCase = true) &&
+            isRgbOrGrayColorSpace(image)
     }
 
     private fun isRgbOrGrayColorSpace(image: PDImageXObject): Boolean {
         val cs = runCatching { image.colorSpace }.getOrNull() ?: return false
-        return when {
-            cs is PDDeviceGray || cs is PDDeviceRGB -> true
-            cs.name == COSName.ICCBASED.name && cs.numberOfComponents in listOf(1, 3) -> true
-            else -> false
-        }
+        return cs is PDDeviceGray ||
+            cs is PDDeviceRGB ||
+            (cs.name == COSName.ICCBASED.name && cs.numberOfComponents in listOf(1, 3))
     }
 
     private fun isSoftMaskFullyOpaque(softMask: PDImageXObject): Boolean {
         val maskBitmap = runCatching { softMask.opaqueImage }.getOrNull() ?: return false
-        return try {
-            val w = maskBitmap.width
-            val h = maskBitmap.height
-            if (w <= 0 || h <= 0) return false
+        return maskBitmap.useAndRecycle { bmp ->
+            val w = bmp.width
+            val h = bmp.height
+            if (w <= 0 || h <= 0) return@useAndRecycle false
             val row = IntArray(w)
             for (y in 0 until h) {
-                maskBitmap.getPixels(row, 0, w, 0, y, w, 1)
+                bmp.getPixels(row, 0, w, 0, y, w, 1)
                 for (x in 0 until w) {
-                    val pixel = row[x]
                     // Grayscale mask converted to ARGB: check red/green/blue brightness == 255
-                    if ((pixel and 0xFF) != 0xFF) {
-                        return false
-                    }
+                    if ((row[x] and 0xFF) != 0xFF) return@useAndRecycle false
                 }
             }
             true
-        } finally {
-            if (!maskBitmap.isRecycled) {
-                maskBitmap.recycle()
-            }
         }
     }
 
@@ -546,12 +487,12 @@ object PdfImageExtractor {
             pdfBoxRenderer.renderImage(pageIndex, zoom, ImageType.RGB)
         }
 
-        try {
-            OutputStorage.writePngBitmap(context, targetFileName, bitmap)
-        } finally {
-            if (!bitmap.isRecycled) {
-                bitmap.recycle()
-            }
-        }
+        bitmap.useAndRecycle { OutputStorage.writePngBitmap(context, targetFileName, it) }
+    }
+
+    private inline fun <R> Bitmap.useAndRecycle(block: (Bitmap) -> R): R = try {
+        block(this)
+    } finally {
+        if (!isRecycled) recycle()
     }
 }

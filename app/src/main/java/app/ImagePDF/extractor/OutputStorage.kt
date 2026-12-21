@@ -24,40 +24,19 @@ object OutputStorage {
         baseName: String,
         format: ImageFormat,
         writer: (java.io.OutputStream) -> Unit
-    ): Uri {
-        val displayName = "$baseName.${format.extension}"
-        return writeToMediaStore(context.contentResolver, displayName, format.mimeType, writer)
-    }
+    ): Uri = writeToMediaStore(context.contentResolver, "$baseName.${format.extension}", format.mimeType, writer)
 
     fun writePngBitmap(
         context: Context,
         fileNameWithExtension: String,
         bitmap: Bitmap
-    ): Uri {
-        return writeToMediaStore(context.contentResolver, fileNameWithExtension, "image/png") { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                throw IOException("PNG 编码失败：$fileNameWithExtension")
-            }
+    ): Uri = writeToMediaStore(context.contentResolver, fileNameWithExtension, "image/png") { out ->
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+            throw IOException("PNG 编码失败：$fileNameWithExtension")
         }
     }
 
-    fun hasAnyOutput(context: Context): Boolean {
-        val resolver = context.contentResolver
-        val projection = arrayOf(MediaStore.Images.Media._ID)
-        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("$RELATIVE_OUTPUT_PATH%")
-        return runCatching {
-            resolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                null
-            )?.use { cursor ->
-                cursor.moveToFirst()
-            } ?: false
-        }.getOrDefault(false)
-    }
+    fun hasAnyOutput(context: Context): Boolean = queryOutputId(context.contentResolver) != null
 
     private fun writeToMediaStore(
         resolver: ContentResolver,
@@ -67,7 +46,8 @@ object OutputStorage {
     ): Uri {
         // Delete existing entry with the same name in Pictures/ImagePDF if owned by this app,
         // matching the behavior of overwriting matching filenames without clearing others.
-        findExistingUri(resolver, displayName)?.let { existingUri ->
+        queryOutputId(resolver, displayName)?.let { id ->
+            val existingUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
             runCatching { resolver.delete(existingUri, null, null) }
         }
 
@@ -95,16 +75,22 @@ object OutputStorage {
             succeeded = true
             return itemUri
         } finally {
-            if (!succeeded) {
-                runCatching { resolver.delete(itemUri, null, null) }
-            }
+            if (!succeeded) runCatching { resolver.delete(itemUri, null, null) }
         }
     }
 
-    private fun findExistingUri(resolver: ContentResolver, displayName: String): Uri? {
+    private fun queryOutputId(resolver: ContentResolver, displayName: String? = null): Long? {
         val projection = arrayOf(MediaStore.Images.Media._ID)
-        val selection = "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
-        val args = arrayOf(displayName, "$RELATIVE_OUTPUT_PATH%")
+        val selection = if (displayName != null) {
+            "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        } else {
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        }
+        val args = if (displayName != null) {
+            arrayOf(displayName, "$RELATIVE_OUTPUT_PATH%")
+        } else {
+            arrayOf("$RELATIVE_OUTPUT_PATH%")
+        }
         return runCatching {
             resolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -114,8 +100,7 @@ object OutputStorage {
                 null
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
-                    ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                    cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
                 } else {
                     null
                 }

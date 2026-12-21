@@ -25,11 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -53,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ImagePDF.R
 import app.ImagePDF.extractor.ExtractionReport
 import app.ImagePDF.extractor.LogLevel
 import app.ImagePDF.extractor.OutputStorage
@@ -143,21 +141,13 @@ fun MainScreen(
                     ) {
                         val hasSelection = uiState.selectedPdfs.isNotEmpty()
                         Text(
-                            text = if (hasSelection) {
-                                "已选择 ${uiState.selectedPdfs.size} 个 PDF 文档"
-                            } else {
-                                "未选择 PDF 文档"
-                            },
+                            text = if (hasSelection) "已选择 ${uiState.selectedPdfs.size} 个 PDF 文档" else "未选择 PDF 文档",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = centeredPlatformStyle,
                                 lineHeightStyle = centeredLineHeightStyle
                             ),
-                            color = if (hasSelection) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = if (hasSelection) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .weight(1f)
                                 .align(Alignment.CenterVertically),
@@ -174,7 +164,7 @@ fun MainScreen(
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.UploadFile,
+                                painter = painterResource(R.drawable.ic_upload_file),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -202,11 +192,7 @@ fun MainScreen(
                         supportingText = {
                             Text("仅用于本地解密所选 PDF 文档，不会被持久化存储。")
                         },
-                        visualTransformation = if (uiState.showPassword) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
+                        visualTransformation = if (uiState.showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
@@ -225,11 +211,9 @@ fun MainScreen(
                                 enabled = !uiState.isRunning
                             ) {
                                 Icon(
-                                    imageVector = if (uiState.showPassword) {
-                                        Icons.Filled.VisibilityOff
-                                    } else {
-                                        Icons.Filled.Visibility
-                                    },
+                                    painter = painterResource(
+                                        if (uiState.showPassword) R.drawable.ic_visibility_off else R.drawable.ic_visibility
+                                    ),
                                     contentDescription = if (uiState.showPassword) "隐藏密码" else "显示密码"
                                 )
                             }
@@ -285,7 +269,7 @@ fun MainScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.FolderOpen,
+                            painter = painterResource(R.drawable.ic_folder_open),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -400,21 +384,17 @@ private fun UsageCard() {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
-            Text(
-                text = "1. 点击「选择文件」，通过系统文档选择器选取一个或多个 .pdf 文档。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Text(
-                text = "2. 若文档已加密，请在密码栏输入打开密码；未加密文档保持留空。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Text(
-                text = "3. 点击「开始提取」，导出结果将写入 ${OutputStorage.RELATIVE_OUTPUT_PATH}。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+            listOf(
+                "1. 点击「选择文件」，通过系统文档选择器选取一个或多个 .pdf 文档。",
+                "2. 若文档已加密，请在密码栏输入打开密码；未加密文档保持留空。",
+                "3. 点击「开始提取」，导出结果将写入 ${OutputStorage.RELATIVE_OUTPUT_PATH}。"
+            ).forEach { step ->
+                Text(
+                    text = step,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
         }
     }
 }
@@ -458,21 +438,13 @@ private fun ResultDialog(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            if (canOpenFolder) {
-                Button(onClick = onOpenOutputFolder) {
-                    Text("打开输出文件夹")
-                }
-            } else {
-                Button(onClick = onDismiss) {
-                    Text("确定")
-                }
+            Button(onClick = if (canOpenFolder) onOpenOutputFolder else onDismiss) {
+                Text(if (canOpenFolder) "打开输出文件夹" else "确定")
             }
         },
         dismissButton = if (canOpenFolder) {
             {
-                FilledTonalButton(onClick = onDismiss) {
-                    Text("关闭")
-                }
+                FilledTonalButton(onClick = onDismiss) { Text("关闭") }
             }
         } else {
             null

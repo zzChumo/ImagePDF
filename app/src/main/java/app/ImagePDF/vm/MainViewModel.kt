@@ -72,41 +72,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
-            val accepted = mutableListOf<SelectedPdfFile>()
-            val rejected = mutableListOf<Pair<String, String>>()
-
-            for (uri in uris) {
-                when (val resolution = PickPdfDocumentsContract.resolveSelectedPdf(context, uri)) {
-                    is PdfPickResolution.Accepted -> accepted += resolution.file
-                    is PdfPickResolution.Rejected -> rejected += resolution.displayName to resolution.reason
-                }
-            }
+            val resolutions = uris.map { PickPdfDocumentsContract.resolveSelectedPdf(context, it) }
+            val accepted = resolutions.filterIsInstance<PdfPickResolution.Accepted>().map { it.file }
+            val rejected = resolutions.filterIsInstance<PdfPickResolution.Rejected>()
 
             val deduped = accepted.distinctBy { it.uri }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
 
             val hasOutput = OutputStorage.hasAnyOutput(context)
-            val logs = mutableListOf<LogEntry>()
-
-            if (deduped.isNotEmpty()) {
-                logs += newLog("已载入 ${deduped.size} 个 PDF 文档：", LogLevel.INFO)
-                deduped.forEachIndexed { index, file ->
-                    val sizeText = file.sizeBytes?.let { bytes ->
-                        val mb = bytes / (1024.0 * 1024.0)
-                        String.format(Locale.US, "  （%.1f MB）", mb)
-                    } ?: ""
-                    logs += newLog(
-                        String.format(Locale.US, "  %02d. %s%s", index + 1, file.displayName, sizeText),
-                        LogLevel.INFO
-                    )
+            val logs = buildList {
+                if (deduped.isNotEmpty()) {
+                    add(newLog("已载入 ${deduped.size} 个 PDF 文档：", LogLevel.INFO))
+                    deduped.forEachIndexed { index, file ->
+                        val sizeText = file.sizeBytes
+                            ?.let { String.format(Locale.US, "  （%.1f MB）", it / (1024.0 * 1024.0)) }
+                            ?: ""
+                        add(newLog(String.format(Locale.US, "  %02d. %s%s", index + 1, file.displayName, sizeText), LogLevel.INFO))
+                    }
+                    add(newLog("若文档已加密，请输入打开密码；未加密文档请留空后执行提取。", LogLevel.MUTED))
+                } else {
+                    add(newLog("未检测到有效的 .pdf 文档，请重新选择。", LogLevel.WARN))
                 }
-                logs += newLog("若文档已加密，请输入打开密码；未加密文档请留空后执行提取。", LogLevel.MUTED)
-            } else {
-                logs += newLog("未检测到有效的 .pdf 文档，请重新选择。", LogLevel.WARN)
-            }
-
-            for ((name, reason) in rejected) {
-                logs += newLog("已跳过 $name：$reason", LogLevel.WARN)
+                rejected.forEach { add(newLog("已跳过 ${it.displayName}：${it.reason}", LogLevel.WARN)) }
             }
 
             _uiState.update { state ->
@@ -156,11 +143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             appendLog(message, level)
                         },
                         onProgress = { p ->
-                            val fraction = if (p.totalPages > 0) {
-                                (p.donePages.toFloat() / p.totalPages.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
+                            val fraction = if (p.totalPages > 0) (p.donePages.toFloat() / p.totalPages).coerceIn(0f, 1f) else 0f
                             _uiState.update { state ->
                                 state.copy(
                                     progress = fraction,
@@ -200,10 +183,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> "任务完成：处理 ${report.successfulPdfs} 个文档，导出 ${report.exportedImages} 张图像。"
             }
 
-            val finalProgress = when {
-                report.cancelled -> _uiState.value.progress
-                report.successfulPdfs > 0 || report.exportedImages > 0 -> 1f
-                else -> _uiState.value.progress
+            val finalProgress = if (!report.cancelled && (report.successfulPdfs > 0 || report.exportedImages > 0)) {
+                1f
+            } else {
+                _uiState.value.progress
             }
 
             _uiState.update { state ->
@@ -231,32 +214,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissReportDialog() {
-        _uiState.update { it.copy(dialogReport = null) }
-    }
+    fun dismissReportDialog() = _uiState.update { it.copy(dialogReport = null) }
 
-    fun dismissInfoDialog() {
-        _uiState.update { it.copy(infoDialogMessage = null) }
-    }
+    fun dismissInfoDialog() = _uiState.update { it.copy(infoDialogMessage = null) }
 
-    fun showInfoDialog(message: String) {
-        _uiState.update { it.copy(infoDialogMessage = message) }
-    }
+    fun showInfoDialog(message: String) = _uiState.update { it.copy(infoDialogMessage = message) }
 
     private fun appendLog(message: String, level: LogLevel) {
-        val entry = newLog(message, level)
-        _uiState.update { state ->
-            state.copy(logs = state.logs + entry)
-        }
+        _uiState.update { it.copy(logs = it.logs + newLog(message, level)) }
     }
 
-    private fun newLog(message: String, level: LogLevel): LogEntry {
-        return LogEntry(
-            id = logIdCounter.getAndIncrement(),
-            message = message,
-            level = level
-        )
-    }
+    private fun newLog(message: String, level: LogLevel): LogEntry =
+        LogEntry(id = logIdCounter.getAndIncrement(), message = message, level = level)
 
     override fun onCleared() {
         stopFlag.set(true)
