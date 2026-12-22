@@ -3,6 +3,16 @@
 All notable changes to ImagePDF are documented here.
 Generated automatically from Conventional Commits.
 
+## [0.2-Beta] - 2026-12-22
+
+### Features
+
+- **android**: Add Shizuku QQ file scan, clear cache, and About dialog updates ([`2ce35e84`](https://github.com/zzChumo/ImagePDF/commit/2ce35e8484946b1c98d6e1c097cf78695610a6ee))
+
+### Miscellaneous
+
+- **release**: Bump version to 0.2-Beta (21) ([`29abd61a`](https://github.com/zzChumo/ImagePDF/commit/29abd61acd1219757a828ae90ffe51e5a22630a9))
+
 ## [0.2-Alpha] - 2026-12-21
 
 ### Features
