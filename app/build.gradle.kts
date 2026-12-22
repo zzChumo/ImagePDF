@@ -42,8 +42,8 @@ android {
         applicationId = "app.ImagePDF"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1-Release"
+        versionCode = 22
+        versionName = "0.2-Release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -120,6 +120,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.pdfbox.android)
     implementation(libs.jp2.android)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)

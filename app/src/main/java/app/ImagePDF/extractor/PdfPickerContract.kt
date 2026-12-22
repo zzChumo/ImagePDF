@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContract
 
@@ -25,6 +26,7 @@ class PickPdfDocumentsContract : ActivityResultContract<Unit, List<Uri>>() {
             type = PDF_MIME_TYPE
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(PDF_MIME_TYPE))
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOCUMENTS_INITIAL_URI)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
@@ -41,6 +43,9 @@ class PickPdfDocumentsContract : ActivityResultContract<Unit, List<Uri>>() {
 
     companion object {
         const val PDF_MIME_TYPE = "application/pdf"
+        private val DOCUMENTS_INITIAL_URI: Uri = Uri.parse(
+            "content://com.android.externalstorage.documents/document/primary%3ADocuments%2F${OutputStorage.OUTPUT_FOLDER_NAME}"
+        )
 
         fun resolveSelectedPdf(context: Context, uri: Uri): PdfPickResolution {
             val resolver = context.contentResolver

@@ -1,6 +1,7 @@
 package app.ImagePDF.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,11 +26,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -39,12 +43,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -60,6 +69,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ImagePDF.BuildConfig
 import app.ImagePDF.R
 import app.ImagePDF.extractor.ExtractionReport
 import app.ImagePDF.extractor.LogLevel
@@ -74,14 +84,22 @@ fun MainScreen(
     onPasswordChange: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
     onStartExtraction: () -> Unit,
+    onStartQqScan: () -> Unit,
     onCancelExtraction: () -> Unit,
     onOpenOutputFolder: () -> Unit,
+    onRequestShizuku: () -> Unit,
+    onClearCacheClick: () -> Unit,
+    onConfirmClearCache: () -> Unit,
+    onDismissClearCache: () -> Unit,
+    onShowAbout: () -> Unit,
+    onDismissAbout: () -> Unit,
     onDismissReportDialog: () -> Unit,
     onDismissInfoDialog: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     val logListState = rememberLazyListState()
     val topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    var menuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.logs.size) {
         if (uiState.logs.isNotEmpty()) {
@@ -97,6 +115,43 @@ fun MainScreen(
         topBar = {
             TopAppBar(
                 title = { Text("ImagePDF") },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "更多选项"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Shizuku授权") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRequestShizuku()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("清除缓存") },
+                                enabled = !uiState.isRunning,
+                                onClick = {
+                                    menuExpanded = false
+                                    onClearCacheClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("关于") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShowAbout()
+                                }
+                            )
+                        }
+                    }
+                },
                 scrollBehavior = topBarScrollBehavior
             )
         },
@@ -112,7 +167,7 @@ fun MainScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 操作说明（Filled Card）
-            UsageCard()
+            UsageCard(isShizukuAuthorized = uiState.isShizukuAuthorized)
 
             // 主操作区（Filled Card）
             Card(
@@ -181,50 +236,61 @@ fun MainScreen(
                     }
 
                     // 标准 Material Design 3 Filled TextField
-                    TextField(
-                        value = uiState.password,
-                        onValueChange = onPasswordChange,
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !uiState.isRunning,
-                        singleLine = true,
-                        label = { Text("文档密码") },
-                        placeholder = { Text("未加密文档可留空") },
-                        supportingText = {
-                            Text("仅用于本地解密所选 PDF 文档，不会被持久化存储。")
-                        },
-                        visualTransformation = if (uiState.showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (!uiState.isRunning && uiState.selectedPdfs.isNotEmpty()) {
-                                    onStartExtraction()
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextField(
+                            value = uiState.password,
+                            onValueChange = onPasswordChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !uiState.isRunning,
+                            singleLine = true,
+                            label = { Text("文档密码") },
+                            placeholder = { Text("未加密文档可留空") },
+                            visualTransformation = if (uiState.showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    if (!uiState.isRunning) {
+                                        if (uiState.isShizukuAuthorized) {
+                                            onStartQqScan()
+                                        } else if (uiState.selectedPdfs.isNotEmpty()) {
+                                            onStartExtraction()
+                                        }
+                                    }
                                 }
-                            }
-                        ),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = onTogglePasswordVisibility,
-                                enabled = !uiState.isRunning
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (uiState.showPassword) R.drawable.ic_visibility_off else R.drawable.ic_visibility
-                                    ),
-                                    contentDescription = if (uiState.showPassword) "隐藏密码" else "显示密码"
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = onTogglePasswordVisibility,
+                                    enabled = !uiState.isRunning
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (uiState.showPassword) R.drawable.ic_visibility_off else R.drawable.ic_visibility
+                                        ),
+                                        contentDescription = if (uiState.showPassword) "隐藏密码" else "显示密码"
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                            )
                         )
-                    )
+                        Text(
+                            text = "仅用于本地解密所选 PDF 文档，不会被持久化存储。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     // 操作按钮行（Filled Button + FilledTonalButton）
                     Row(
@@ -235,9 +301,9 @@ fun MainScreen(
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
-                                onStartExtraction()
+                                if (uiState.isShizukuAuthorized) onStartQqScan() else onStartExtraction()
                             },
-                            enabled = !uiState.isRunning && uiState.selectedPdfs.isNotEmpty(),
+                            enabled = !uiState.isRunning && (uiState.isShizukuAuthorized || uiState.selectedPdfs.isNotEmpty()),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -246,7 +312,7 @@ fun MainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("开始提取")
+                            Text(if (uiState.isShizukuAuthorized) "开始扫描QQ文件" else "开始提取")
                         }
 
                         FilledTonalButton(
@@ -355,8 +421,46 @@ fun MainScreen(
             title = { Text("ImagePDF") },
             text = { Text(message) },
             confirmButton = {
-                Button(onClick = onDismissInfoDialog) {
+                FilledTonalButton(onClick = onDismissInfoDialog) {
                     Text("确定")
+                }
+            }
+        )
+    }
+
+    if (uiState.isAboutDialogOpen) {
+        AlertDialog(
+            onDismissRequest = onDismissAbout,
+            title = { Text("ImagePDF") },
+            text = {
+                Text(
+                    "版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                        "上游仓库：gitee.com/shanghai-zero_0/pdf-image-extractor\n" +
+                        "下游仓库：github.com/zzChumo/ImagePDF\n" +
+                        "开源许可：MIT License"
+                )
+            },
+            confirmButton = {
+                FilledTonalButton(onClick = onDismissAbout) {
+                    Text("确定")
+                }
+            }
+        )
+    }
+
+    if (uiState.isClearCacheDialogOpen) {
+        AlertDialog(
+            onDismissRequest = onDismissClearCache,
+            title = { Text("清除缓存") },
+            text = { Text("是否清空Documents/ImagePDF内的PDF文件缓存？") },
+            dismissButton = {
+                TextButton(onClick = onDismissClearCache) {
+                    Text("取消")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(onClick = onConfirmClearCache) {
+                    Text("删除")
                 }
             }
         )
@@ -364,7 +468,7 @@ fun MainScreen(
 }
 
 @Composable
-private fun UsageCard() {
+private fun UsageCard(isShizukuAuthorized: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -392,6 +496,15 @@ private fun UsageCard() {
                 Text(
                     text = step,
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            if (isShizukuAuthorized) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Shizuku已授权",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
@@ -438,13 +551,13 @@ private fun ResultDialog(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            Button(onClick = if (canOpenFolder) onOpenOutputFolder else onDismiss) {
+            FilledTonalButton(onClick = if (canOpenFolder) onOpenOutputFolder else onDismiss) {
                 Text(if (canOpenFolder) "打开输出文件夹" else "确定")
             }
         },
         dismissButton = if (canOpenFolder) {
             {
-                FilledTonalButton(onClick = onDismiss) { Text("关闭") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
             }
         } else {
             null
