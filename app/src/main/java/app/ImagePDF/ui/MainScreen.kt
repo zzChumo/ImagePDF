@@ -421,7 +421,7 @@ fun MainScreen(
             title = { Text("ImagePDF") },
             text = { Text(message) },
             confirmButton = {
-                Button(onClick = onDismissInfoDialog) {
+                FilledTonalButton(onClick = onDismissInfoDialog) {
                     Text("确定")
                 }
             }
@@ -551,13 +551,13 @@ private fun ResultDialog(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            Button(onClick = if (canOpenFolder) onOpenOutputFolder else onDismiss) {
+            FilledTonalButton(onClick = if (canOpenFolder) onOpenOutputFolder else onDismiss) {
                 Text(if (canOpenFolder) "打开输出文件夹" else "确定")
             }
         },
         dismissButton = if (canOpenFolder) {
             {
-                FilledTonalButton(onClick = onDismiss) { Text("关闭") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
             }
         } else {
             null
