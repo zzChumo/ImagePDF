@@ -3,6 +3,20 @@
 All notable changes to ImagePDF are documented here.
 Generated automatically from Conventional Commits.
 
+## [Unreleased]
+
+### Features
+
+- **android**: Add Shizuku QQ file scan, clear cache, and About dialog updates ([`2ce35e84`](https://github.com/zzChumo/ImagePDF/commit/2ce35e8484946b1c98d6e1c097cf78695610a6ee))
+- **android**: Add adaptive launcher icons ([`7046c8dc`](https://github.com/zzChumo/ImagePDF/commit/7046c8dcf8be8cba0f6fcd92ba9cbce282938a2b))
+- **android**: Add Shizuku auth, overflow menu, and left-align helper text ([`49b8e2d7`](https://github.com/zzChumo/ImagePDF/commit/49b8e2d752eaa44169fd5278c9dba5c0fcca5da3))
+
+### Miscellaneous
+
+- **release**: Bump version to 0.2-Release (22) ([`0d3dd764`](https://github.com/zzChumo/ImagePDF/commit/0d3dd7644434715cd73e3c8f3de36311f1608fd8))
+- **release**: Bump version to 0.2-Beta (21) ([`29abd61a`](https://github.com/zzChumo/ImagePDF/commit/29abd61acd1219757a828ae90ffe51e5a22630a9))
+- **release**: Bump version to 0.2-Alpha (20) ([`0a01025f`](https://github.com/zzChumo/ImagePDF/commit/0a01025fb93bfaf603f3f839172d4a495f91366a))
+
 ## [0.2-Beta] - 2026-12-22
 
 ### Features
