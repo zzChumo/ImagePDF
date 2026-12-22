@@ -13,6 +13,7 @@ import java.io.IOException
 object OutputStorage {
     const val OUTPUT_FOLDER_NAME = "ImagePDF"
     val RELATIVE_OUTPUT_PATH = "${Environment.DIRECTORY_PICTURES}/$OUTPUT_FOLDER_NAME"
+    val QQ_EXPORT_RELATIVE_PATH = "${Environment.DIRECTORY_DOCUMENTS}/$OUTPUT_FOLDER_NAME"
 
     enum class ImageFormat(val extension: String, val mimeType: String) {
         JPEG("jpg", "image/jpeg"),
@@ -37,6 +38,100 @@ object OutputStorage {
     }
 
     fun hasAnyOutput(context: Context): Boolean = queryOutputId(context.contentResolver) != null
+
+    fun listExistingDocumentPdfNames(context: Context): Set<String> {
+        val resolver = context.contentResolver
+        val projection = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        val args = arrayOf("$QQ_EXPORT_RELATIVE_PATH%")
+        val names = HashSet<String>()
+        runCatching {
+            resolver.query(
+                MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                args,
+                null
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(idx)?.takeIf { FilenameUtils.isPdfFilename(it) }?.let(names::add)
+                    }
+                }
+            }
+        }
+        return names
+    }
+
+    data class ClearCacheResult(
+        val deletedCount: Int,
+        val failedCount: Int
+    )
+
+    fun clearDocumentPdfCache(context: Context): ClearCacheResult {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Files.getContentUri("external")
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MIME_TYPE)
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        val args = arrayOf("$QQ_EXPORT_RELATIVE_PATH%")
+        val targetUris = mutableListOf<Uri>()
+        runCatching {
+            resolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                if (idIdx >= 0) {
+                    while (cursor.moveToNext()) {
+                        val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                        if (!mimeType.equals("vnd.android.document/directory", ignoreCase = true)) {
+                            targetUris += ContentUris.withAppendedId(collection, cursor.getLong(idIdx))
+                        }
+                    }
+                }
+            }
+        }
+        var deletedCount = 0
+        var failedCount = 0
+        for (uri in targetUris) {
+            val deleted = runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+            if (deleted) deletedCount++ else failedCount++
+        }
+        return ClearCacheResult(deletedCount = deletedCount, failedCount = failedCount)
+    }
+
+    fun writeDocumentPdfBytes(
+        context: Context,
+        displayName: String,
+        writer: (java.io.OutputStream) -> Unit
+    ): Uri {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Files.getContentUri("external")
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, PickPdfDocumentsContract.PDF_MIME_TYPE)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, QQ_EXPORT_RELATIVE_PATH)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val itemUri = resolver.insert(collection, values)
+            ?: throw IOException("无法在 $QQ_EXPORT_RELATIVE_PATH 中创建文件 $displayName")
+
+        var succeeded = false
+        try {
+            resolver.openOutputStream(itemUri, "w")?.use { out ->
+                writer(out)
+                out.flush()
+            } ?: throw IOException("无法打开输出流：$displayName")
+
+            val publishValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            resolver.update(itemUri, publishValues, null, null)
+            succeeded = true
+            return itemUri
+        } finally {
+            if (!succeeded) runCatching { resolver.delete(itemUri, null, null) }
+        }
+    }
 
     private fun writeToMediaStore(
         resolver: ContentResolver,

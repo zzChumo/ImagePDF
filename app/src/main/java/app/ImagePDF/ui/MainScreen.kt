@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ImagePDF.BuildConfig
 import app.ImagePDF.R
 import app.ImagePDF.extractor.ExtractionReport
 import app.ImagePDF.extractor.LogLevel
@@ -82,10 +84,15 @@ fun MainScreen(
     onPasswordChange: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
     onStartExtraction: () -> Unit,
+    onStartQqScan: () -> Unit,
     onCancelExtraction: () -> Unit,
     onOpenOutputFolder: () -> Unit,
     onRequestShizuku: () -> Unit,
+    onClearCacheClick: () -> Unit,
+    onConfirmClearCache: () -> Unit,
+    onDismissClearCache: () -> Unit,
     onShowAbout: () -> Unit,
+    onDismissAbout: () -> Unit,
     onDismissReportDialog: () -> Unit,
     onDismissInfoDialog: () -> Unit
 ) {
@@ -125,6 +132,14 @@ fun MainScreen(
                                 onClick = {
                                     menuExpanded = false
                                     onRequestShizuku()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("清除缓存") },
+                                enabled = !uiState.isRunning,
+                                onClick = {
+                                    menuExpanded = false
+                                    onClearCacheClick()
                                 }
                             )
                             DropdownMenuItem(
@@ -241,8 +256,12 @@ fun MainScreen(
                             keyboardActions = KeyboardActions(
                                 onDone = {
                                     focusManager.clearFocus()
-                                    if (!uiState.isRunning && uiState.selectedPdfs.isNotEmpty()) {
-                                        onStartExtraction()
+                                    if (!uiState.isRunning) {
+                                        if (uiState.isShizukuAuthorized) {
+                                            onStartQqScan()
+                                        } else if (uiState.selectedPdfs.isNotEmpty()) {
+                                            onStartExtraction()
+                                        }
                                     }
                                 }
                             ),
@@ -282,9 +301,9 @@ fun MainScreen(
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
-                                onStartExtraction()
+                                if (uiState.isShizukuAuthorized) onStartQqScan() else onStartExtraction()
                             },
-                            enabled = !uiState.isRunning && uiState.selectedPdfs.isNotEmpty(),
+                            enabled = !uiState.isRunning && (uiState.isShizukuAuthorized || uiState.selectedPdfs.isNotEmpty()),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -293,7 +312,7 @@ fun MainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("开始提取")
+                            Text(if (uiState.isShizukuAuthorized) "开始扫描QQ文件" else "开始提取")
                         }
 
                         FilledTonalButton(
@@ -404,6 +423,44 @@ fun MainScreen(
             confirmButton = {
                 Button(onClick = onDismissInfoDialog) {
                     Text("确定")
+                }
+            }
+        )
+    }
+
+    if (uiState.isAboutDialogOpen) {
+        AlertDialog(
+            onDismissRequest = onDismissAbout,
+            title = { Text("ImagePDF") },
+            text = {
+                Text(
+                    "版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                        "上游仓库：gitee.com/shanghai-zero_0/pdf-image-extractor\n" +
+                        "下游仓库：github.com/zzChumo/ImagePDF\n" +
+                        "开源许可：MIT License"
+                )
+            },
+            confirmButton = {
+                FilledTonalButton(onClick = onDismissAbout) {
+                    Text("确定")
+                }
+            }
+        )
+    }
+
+    if (uiState.isClearCacheDialogOpen) {
+        AlertDialog(
+            onDismissRequest = onDismissClearCache,
+            title = { Text("清除缓存") },
+            text = { Text("是否清空Documents/ImagePDF内的PDF文件缓存？") },
+            dismissButton = {
+                TextButton(onClick = onDismissClearCache) {
+                    Text("取消")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(onClick = onConfirmClearCache) {
+                    Text("删除")
                 }
             }
         )

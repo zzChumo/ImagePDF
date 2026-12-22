@@ -1,3 +1,7 @@
+# Shizuku UserService (loaded via reflection in Shizuku's process)
+-keep class app.ImagePDF.shizuku.QqFileUserService { *; }
+-keep class app.ImagePDF.shizuku.IQqFileService** { *; }
+
 # JP2Android is loaded reflectively by pdfbox-android JPXFilter and uses JNI
 -keep class com.gemalto.jp2.** { *; }
 

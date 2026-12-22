@@ -12,6 +12,7 @@ import app.ImagePDF.extractor.PdfImageExtractor
 import app.ImagePDF.extractor.PdfPickResolution
 import app.ImagePDF.extractor.PickPdfDocumentsContract
 import app.ImagePDF.extractor.SelectedPdfFile
+import app.ImagePDF.shizuku.ShizukuQqScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,9 @@ data class MainUiState(
     val hasOutput: Boolean = false,
     val isShizukuAuthorized: Boolean = false,
     val dialogReport: ExtractionReport? = null,
-    val infoDialogMessage: String? = null
+    val infoDialogMessage: String? = null,
+    val isAboutDialogOpen: Boolean = false,
+    val isClearCacheDialogOpen: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -221,7 +224,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showInfoDialog(message: String) = _uiState.update { it.copy(infoDialogMessage = message) }
 
+    fun showAboutDialog() = _uiState.update { it.copy(isAboutDialogOpen = true) }
+
+    fun dismissAboutDialog() = _uiState.update { it.copy(isAboutDialogOpen = false) }
+
+    fun showClearCacheDialog() = _uiState.update { it.copy(isClearCacheDialogOpen = true) }
+
+    fun dismissClearCacheDialog() = _uiState.update { it.copy(isClearCacheDialogOpen = false) }
+
+    fun clearPdfCache() {
+        if (_uiState.value.isRunning) return
+        _uiState.update { it.copy(isClearCacheDialogOpen = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = OutputStorage.clearDocumentPdfCache(getApplication())
+            val message = when {
+                result.deletedCount == 0 && result.failedCount == 0 ->
+                    "${OutputStorage.QQ_EXPORT_RELATIVE_PATH} 内没有可清理的缓存文件。"
+                result.failedCount == 0 ->
+                    "已清空 ${OutputStorage.QQ_EXPORT_RELATIVE_PATH} 内的 ${result.deletedCount} 个缓存文件。"
+                else ->
+                    "已清理 ${result.deletedCount} 个缓存文件，另有 ${result.failedCount} 个文件因缺少所有权权限无法直接删除。"
+            }
+            appendLog(message, if (result.failedCount == 0) LogLevel.INFO else LogLevel.WARN)
+            _uiState.update { it.copy(infoDialogMessage = message) }
+        }
+    }
+
     fun setShizukuAuthorized(authorized: Boolean) = _uiState.update { it.copy(isShizukuAuthorized = authorized) }
+
+    fun startQqScan(onDisconnectShizuku: () -> Unit) {
+        val snapshot = _uiState.value
+        if (snapshot.isRunning || !snapshot.isShizukuAuthorized) return
+
+        stopFlag.set(false)
+        _uiState.update {
+            it.copy(
+                isRunning = true,
+                isCancelling = false,
+                progress = 0f,
+                statusText = "正在连接 Shizuku 服务…",
+                logs = listOf(newLog("▶ 启动 QQ 文件扫描提取任务…", LogLevel.INFO)),
+                dialogReport = null
+            )
+        }
+
+        extractionJob = viewModelScope.launch {
+            val context = getApplication<Application>()
+            try {
+                val result = ShizukuQqScanner.scanAndCopyPdfsToDocuments(
+                    context = context,
+                    stopFlag = stopFlag,
+                    onLog = { message, level -> appendLog(message, level) },
+                    onProgress = { done, total, currentName ->
+                        val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        _uiState.update { state ->
+                            state.copy(
+                                progress = fraction,
+                                statusText = "扫描提取：$currentName · $done/$total"
+                            )
+                        }
+                    },
+                    onPhase = { phase ->
+                        _uiState.update { state -> state.copy(statusText = phase) }
+                    }
+                )
+
+                val summary = when {
+                    result.cancelled ->
+                        "任务已取消：已提取 ${result.copiedCount} 个，跳过 ${result.skippedCount} 个。"
+                    result.totalFound == 0 ->
+                        "未在 QQfile_recv 中发现 .pdf 文件。"
+                    else ->
+                        "QQ 文件扫描完成：共 ${result.totalFound} 个，已提取 ${result.copiedCount} 个，跳过同名 ${result.skippedCount} 个，失败 ${result.failedFiles.size} 个。"
+                }
+
+                onDisconnectShizuku()
+                appendLog("已自动断开 Shizuku 授权，请点击「选择文件」手动选取 PDF。", LogLevel.MUTED)
+                _uiState.update { state ->
+                    state.copy(
+                        isRunning = false,
+                        isCancelling = false,
+                        isShizukuAuthorized = false,
+                        selectedPdfs = emptyList(),
+                        progress = if (!result.cancelled && result.totalFound > 0) 1f else state.progress,
+                        statusText = summary,
+                        infoDialogMessage = "$summary\n\n目标目录：${OutputStorage.QQ_EXPORT_RELATIVE_PATH}\n\n请通过「选择文件」手动选择需要提取图片的 PDF 文档。"
+                    )
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: e::class.java.simpleName
+                onDisconnectShizuku()
+                appendLog("✗ QQ 文件扫描异常：$msg", LogLevel.ERROR)
+                appendLog("已自动断开 Shizuku 授权。", LogLevel.MUTED)
+                _uiState.update { state ->
+                    state.copy(
+                        isRunning = false,
+                        isCancelling = false,
+                        isShizukuAuthorized = false,
+                        selectedPdfs = emptyList(),
+                        statusText = "QQ 文件扫描异常终止，请查看执行日志。",
+                        infoDialogMessage = "QQ 文件扫描失败：\n$msg"
+                    )
+                }
+            }
+        }
+    }
 
     private fun appendLog(message: String, level: LogLevel) {
         _uiState.update { it.copy(logs = it.logs + newLog(message, level)) }

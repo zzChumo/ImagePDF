@@ -21,9 +21,10 @@ import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private var shizukuDisconnectedByApp = false
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        refreshShizukuStatus()
+        if (!shizukuDisconnectedByApp) refreshShizukuStatus()
     }
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         viewModel.setShizukuAuthorized(false)
@@ -59,10 +60,15 @@ class MainActivity : ComponentActivity() {
                     onPasswordChange = viewModel::onPasswordChange,
                     onTogglePasswordVisibility = viewModel::togglePasswordVisibility,
                     onStartExtraction = viewModel::startExtraction,
+                    onStartQqScan = { viewModel.startQqScan(::disconnectShizukuSession) },
                     onCancelExtraction = viewModel::cancelExtraction,
                     onOpenOutputFolder = ::openOutputFolder,
                     onRequestShizuku = ::requestShizukuAuthorization,
-                    onShowAbout = ::showAboutDialog,
+                    onClearCacheClick = viewModel::showClearCacheDialog,
+                    onConfirmClearCache = viewModel::clearPdfCache,
+                    onDismissClearCache = viewModel::dismissClearCacheDialog,
+                    onShowAbout = viewModel::showAboutDialog,
+                    onDismissAbout = viewModel::dismissAboutDialog,
                     onDismissReportDialog = viewModel::dismissReportDialog,
                     onDismissInfoDialog = viewModel::dismissInfoDialog
                 )
@@ -73,7 +79,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshOutputAvailability()
-        refreshShizukuStatus()
+        if (!shizukuDisconnectedByApp) refreshShizukuStatus()
     }
 
     override fun onDestroy() {
@@ -93,6 +99,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestShizukuAuthorization() {
+        shizukuDisconnectedByApp = false
         runCatching {
             when {
                 !Shizuku.pingBinder() ->
@@ -112,13 +119,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showAboutDialog() {
-        viewModel.showInfoDialog(
-            "版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
-                "包名：${BuildConfig.APPLICATION_ID}\n" +
-                "上游仓库：gitee.com/shanghai-zero_0/pdf-image-extractor\n" +
-                "开源许可：MIT License"
-        )
+    private fun disconnectShizukuSession() {
+        shizukuDisconnectedByApp = true
+        viewModel.setShizukuAuthorized(false)
     }
 
     private fun openOutputFolder() {
